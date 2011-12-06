@@ -305,7 +305,7 @@ Now, try to compile:
 
 `$ gcc example.c -o example -Wall -lpcap $(pkg-config ntoh --cflags --libs)`
 
-To testit, I will open a terminal and type "nc -vvz 10.0.0.1 443" and in other terminal I will run this example. So, in the example terminal:
+To test it, I will open a terminal and type "nc -vvz 10.0.0.1 443" and in other terminal I will run this example. So, in the example terminal:
 
     $ sudo ./example -i eth0 -F "tcp and host 10.0.0.1 and port 443"
     
