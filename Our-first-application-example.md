@@ -371,7 +371,7 @@ Now, repeating the above NetCat example, we'll see:
 
     $ sudo ./example -i eth0 -F "tcp and host 10.0.0.1 and port 443"
     
-    [i] libntoh version: 0.2a
+    [i] libntoh version: 0.3a
     
     [i] New stream added! 10.0.0.33:51225 --> 10.0.0.1:443
     Something is happening here...
@@ -383,6 +383,225 @@ Now, repeating the above NetCat example, we'll see:
     
     $
 
+Looks great! Now, let's try to track TCP connections by adding the following lines to TCP callback function:
+
+    switch ( reason )
+    {
+            /* connection sinchronization */
+            case NTOH_REASON_SYNC:
+                    switch ( extra )
+                    {
+                            case NTOH_REASON_ESTABLISHED:
+                            case NTOH_REASON_TIMEDOUT:
+                                    fprintf ( stderr , "\n[i] %s/%s - %s | %s:%d --> " , ntoh_get_reason ( reason ) , ntoh_get_reason ( extra ) , ntoh_tcp_get_status ( stream->status ) , inet_ntoa( *(struct in_addr*) &orig->addr ) , ntohs(orig->port) );
+                                    fprintf ( stderr , "%s:%d" , inet_ntoa( *(struct in_addr*) &dest->addr ) , ntohs(dest->port) );
+                                    break;
+
+                            case NTOH_REASON_CLOSED:
+                                    fprintf ( stderr , "\n[i] %s/%s - %s | Connection closed by %s (%s)" , ntoh_get_reason ( reason ) , ntoh_get_reason ( extra ) , ntoh_tcp_get_status ( stream->status ) , stream->closedby == NTOH_CLOSEDBY_CLIENT ? "Client" : "Server" , inet_ntoa( *(struct in_addr*) &(stream->client.addr) ) );
+                                    break;
+                    }
+                    break;
+    }
+
+This little modification should give us the following output:
+
+    [i] New stream added! 10.0.0.33:51745 --> 10.0.0.1:443
+    [i] Synchronization/Established - Established | 10.0.0.33:51745 --> 10.0.0.1:443
+    [i] Synchronization/Closed - Closed | Connection closed by Client (10.0.0.33)
+
+If you change the above code snippet by this:
+
+        fprintf ( stderr , "\n[%s] %s:%d (%s) ---> " , ntoh_tcp_get_status ( stream->status ) , inet_ntoa( *(struct in_addr*) &orig->addr ) , ntohs(orig->port) , ntoh_tcp_get_status ( orig->status ) );
+        fprintf ( stderr , "%s:%d (%s)\n\t" , inet_ntoa( *(struct in_addr*) &dest->addr ) , ntohs(dest->port) , ntoh_tcp_get_status ( dest->status ) );
+
+You will get the following output:
+
+    [i] New stream added! 10.0.0.33:51764 --> 10.0.0.1:443
+    [SYN Sent] 10.0.0.33:51764 (SYN Sent) ---> 10.0.0.1:443 (Listen)
+    	
+    [SYN Rcv] 10.0.0.1:443 (SYN Rcv) ---> 10.0.0.33:51764 (SYN Sent)
+    	
+    [Established] 10.0.0.33:51764 (Established) ---> 10.0.0.1:443 (Established)
+    	
+    [Closing] 10.0.0.33:51764 (Fin Wait1) ---> 10.0.0.1:443 (Close Wait)
+    	
+    [Closing] 10.0.0.1:443 (Close Wait) ---> 10.0.0.33:51764 (Fin Wait2)
+    	
+    [Closing] 10.0.0.1:443 (Last ACK) ---> 10.0.0.33:51764 (Time Wait)
+    	
+    [Closed] 10.0.0.33:51764 (Time Wait) ---> 10.0.0.1:443 (Closed)
+
+Now, we'll merge the above code snippets, and we'll link a data structure to the session, to be able to count how many bytes are sent by each peer.
+
+First of all, we declare the following data structure:
+
+    typedef struct
+    {
+        unsigned long client;
+        unsigned long server;
+    } byte_count_t , *pbyte_count_t;
+
+Next, declare a variable of the above typedef as following:
+
+    /* TCP processing */
+    pntoh_tcp_session_t     tcpsession = 0;
+    ntoh_tcp_tuple4_t       tcpt4 = {0};
+    pntoh_tcp_stream_t      tcpstream = 0;
+    unsigned int            error = 0;
+    int                     ret = 0;
+    pbyte_count_t           btcount = 0;
+
+Next, modify the lines looking for the stream as following:
+
+	/* look for this TCP stream */
+	if ( !(tcpstream = ntoh_tcp_find_stream ( tcpsession , &tcpt4 )) )
+	{
+		btcount = (pbyte_count_t) calloc ( 1 , sizeof ( byte_count_t ) );
+
+		if ( ! ( tcpstream = ntoh_tcp_new_stream( tcpsession , &tcpt4, &tcp_callback , (void*)btcount , &error) ) )
+		        fprintf ( stderr , "\n[e] Error %d creating new stream: %s" , error , ntoh_get_errdesc ( error ) );
+		else{
+		        fprintf ( stderr , "\n[i] New stream added! %s:%d --> " , inet_ntoa ( *(struct in_addr*)&tcpt4.source ) , ntohs ( tcpt4.sport ) );
+		        fprintf ( stderr , "%s:%d" , inet_ntoa ( *(struct in_addr*)&tcpt4.destination ) , ntohs ( tcpt4.dport ) );
+		}
+	}
+
+And finally, modify TCP callback function as following:
+
+	pbyte_count_t btcount = (pbyte_count_t)(stream->udata);
+
+	fprintf ( stderr , "\n[%s] %s:%d (%s) ---> " , ntoh_tcp_get_status ( stream->status ) , inet_ntoa( *(struct in_addr*) &orig->addr ) , ntohs(orig->port) , ntoh_tcp_get_status ( orig->status ) );
+        fprintf ( stderr , "%s:%d (%s)" , inet_ntoa( *(struct in_addr*) &dest->addr ) , ntohs(dest->port) , ntoh_tcp_get_status ( dest->status ) );
+
+	switch ( reason )
+	{
+		/* connection sinchronization */
+		case NTOH_REASON_SYNC:
+			switch ( extra )
+			{
+	                        case NTOH_REASON_MAX_SYN_RETRIES_REACHED:
+        	                case NTOH_REASON_MAX_SYNACK_RETRIES_REACHED:
+                	        case NTOH_REASON_HSFAILED:
+                        	case NTOH_REASON_EXIT:
+        	                case NTOH_REASON_TIMEDOUT:
+				case NTOH_REASON_CLOSED:
+
+					if ( extra == NTOH_REASON_CLOSED )
+						fprintf ( stderr , "\n\t+ Connection closed by %s (%s)" , stream->closedby == NTOH_CLOSEDBY_CLIENT ? "Client" : "Server" , inet_ntoa( *(struct in_addr*) &(stream->client.addr) ) );
+					else
+						fprintf ( stderr , "\n\t+ %s/%s - %s" , ntoh_get_reason ( reason ) , ntoh_get_reason ( extra ) , ntoh_tcp_get_status ( stream->status ) );
+
+					fprintf ( stderr , "\n\t[i] Total transfered data:");
+					fprintf ( stderr , "\n\t\t- Client: %lu bytes" , btcount->client );
+					fprintf ( stderr , "\n\t\t- Server: %lu bytes\n" , btcount->server );
+
+					free ( btcount );
+
+					break;
+			}
+
+			break;
+
+		case NTOH_REASON_DATA:
+			fprintf ( stderr , "\n\t+ Segment payload len: %i" , seg->payload_len );
+			if ( orig == &(stream->client) )
+				btcount->client += seg->payload_len;
+			else
+				btcount->server += seg->payload_len;
+
+			break;
+	}
 
 
-dd
+With all of modifications made, you should get the following output (continuing with NetCat example):
+
+    [i] New stream added! 10.0.0.33:52015 --> 10.0.0.1:443
+    [SYN Sent] 10.0.0.33:52015 (SYN Sent) ---> 10.0.0.1:443 (Listen)
+    [SYN Rcv] 10.0.0.1:443 (SYN Rcv) ---> 10.0.0.33:52015 (SYN Sent)
+    [Established] 10.0.0.33:52015 (Established) ---> 10.0.0.1:443 (Established)
+    [Closing] 10.0.0.33:52015 (Fin Wait1) ---> 10.0.0.1:443 (Close Wait)
+    [Closing] 10.0.0.1:443 (Last ACK) ---> 10.0.0.33:52015 (Closing)
+    [Closed] 10.0.0.33:52015 (Time Wait) ---> 10.0.0.1:443 (Closed)
+	+ Connection closed by Client (10.0.0.33)
+	[i] Total transfered data:
+		- Client: 0 bytes
+		- Server: 0 bytes
+
+No bytes transfered, remember we're launching NetCat with "-vv**z**" options. So, let's try the following:
+
+`$ ssh 10.0.0.1 'exit'`
+
+	[i] New stream added! 10.0.0.33:50933 --> 10.0.0.1:22
+	[SYN Sent] 10.0.0.33:50933 (SYN Sent) ---> 10.0.0.1:22 (Listen)
+	[SYN Rcv] 10.0.0.1:22 (SYN Rcv) ---> 10.0.0.33:50933 (SYN Sent)
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 41
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 32
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 1272
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 784
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 24
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 152
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 144
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 720
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 16
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 48
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 48
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 64
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 1520
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 368
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 320
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 640
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 32
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 128
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 48
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 112
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 80
+	[Established] 10.0.0.1:22 (Established) ---> 10.0.0.33:50933 (Established)
+		+ Segment payload len: 192
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 32
+	[Established] 10.0.0.33:50933 (Established) ---> 10.0.0.1:22 (Established)
+		+ Segment payload len: 64
+	[Closing] 10.0.0.33:50933 (Fin Wait1) ---> 10.0.0.1:22 (Close Wait)
+	[Closing] 10.0.0.1:22 (Last ACK) ---> 10.0.0.33:50933 (Closing)
+	[Closed] 10.0.0.33:50933 (Time Wait) ---> 10.0.0.1:22 (Closed)
+		+ Connection closed by Client (10.0.0.33)
+		[i] Total transfered data:
+			- Client: 2944 bytes
+			- Server: 3937 bytes
+
+That looks really great!!
+
+
+***
+
+### _Final Words_
+Once you have learned the above concepts about how to use libntoh, you are ready to read and understand the source code example given in the repository.
+
+On the example above, we had not worked with segment payloads. To do it, you must link each segment payload with his TCP segment (using ntoh_tcp_add_segment function) in the same way we've done before with bytes count.
+
+You can see this feature and more in the example attached with libntoh in the source code repository.
+
+Have fun!
