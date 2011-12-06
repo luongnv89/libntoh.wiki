@@ -16,6 +16,9 @@ This time, we'll start from a source code template using libpcap, which only rec
 
 	void shandler ( int s )
 	{
+		if ( s != 0 )
+			signal ( s , &shandler );
+		
 		pcap_close ( handle );
 		fprintf ( stderr , "\n\n" );
 		exit ( s );
@@ -215,6 +218,9 @@ And modify the "shandler" function to look like this:
 
         void shandler ( int s )
         {
+		if ( s != 0 )
+			signal ( s , &shandler );
+		
                 pcap_close ( handle );
                 ntoh_exit();
                 fprintf ( stderr , "\n\n" );
@@ -256,7 +262,7 @@ Also we'll need to define a callback function to receive the information of the 
     }
 
 
-And finally, modify the capture loop to be able to look for streams and add it:
+And finally, modify the capture loop to be able to add and look for streams:
 
 	/* capture starts */
 	while ( ( packet = pcap_next( handle, &header ) ) != 0 )
@@ -317,5 +323,66 @@ Afterwards, in the example terminal we can see:
 `[i] New stream added! 10.0.0.33:50847 --> 10.0.0.1:443`
 
 
+***
+
+### _Working with TCP segments_
+
+At this step, we're able to identify and create TCP streams. Now, we'll work with TCP segments.
+
+This is a good moment to mention one of the more powerfull features of libntoh. Has you have realized if you have readed "API Description" Wiki page, you can link your custom data with TCP streams and segments (yes, with IPv4 too). So, you don't have to declare your own data structures and look for your custom data when a new segment/fragment arrives.
+
+To give you an example, we'll work with TCP segments by adding new segments to his stream (libntoh will reasemble them), and after that linking custom data to streams and segments.
+
+So, basically we only need make use of "ntoh_tcp_add_segment" API when a new segment arrives, and declares a new variable to get the total length of the packet and another variable to get the return code of "ntoh_tcp_add_segment":
+
+    /* TCP processing */
+    pntoh_tcp_session_t     tcpsession = 0;
+    ntoh_tcp_tuple4_t       tcpt4 = {0};
+    pntoh_tcp_stream_t      tcpstream = 0;
+    unsigned int            error = 0;
+    int                     ret = 0;
+
+    /* TCP and IP headers dissection */
+    struct ip       *iphdr = 0;
+    struct tcphdr   *tcphdr = 0;
+    size_t          size_ip = 0;
+    size_t          size_tcp = 0;
+    size_t          size_total = 0;
+
+Add this line after TCP header checks:
+
+`size_total = ntohs(iphdr->ip_len);`
+
+Add this lines after looking for/create the TCP stream:
+
+    /* add this segment to the stream */
+    switch ( ( ret = ntoh_tcp_add_segment( tcpsession , tcpstream, iphdr, size_total , 0 ) ) )
+    {
+        case NTOH_OK:
+        case NTOH_SYNCHRONIZING:
+            break;
+
+        default:
+            fprintf( stderr, "\n[e] Error %d adding segment: %s", ret, ntoh_get_retval_desc( ret ) );
+            break;
+    }
+
+Now, repeating the above NetCat example, we'll see:
+
+    $ sudo ./example -i eth0 -F "tcp and host 10.0.0.1 and port 443"
+    
+    [i] libntoh version: 0.2a
+    
+    [i] New stream added! 10.0.0.33:51225 --> 10.0.0.1:443
+    Something is happening here...
+    Something is happening here...
+    Something is happening here...
+    Something is happening here...
+    Something is happening here...
+    Something is happening here...^C
+    
+    $
 
 
+
+dd
