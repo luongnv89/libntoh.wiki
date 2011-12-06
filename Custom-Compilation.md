@@ -54,3 +54,5 @@ Once you now how to compile the library you are ready to customize some paramete
 So if you want to change the value of _DEFAULT_TCP_MAX_STREAMS_ to 2048 and _DEFAULT_TCP_SYN_RETRIES_ to 1, you should type:
 
 `$ cmake .. -DDEFAULT_TCP_MAX_STREAMS=2048 -DDEFAULT_TCP_SYN_RETRIES=1`
+
+**Note:** As you have noticed, there is no definition to specify the maximum amount of TCP segments in a stream. Don't panic this can be added in the future, however libntoh uses a TCP feature (TCP Window) forbidding to store more bytes than specified in the window. So, let's assume a TCP window of 1K. If a new segment arrives and there is no space to store it, queued segments will be sent to let the new segment to be stored, so we will never have more than 1K in a queue. On the other hand, if we have a window of 1K and restrict the queue to not to store more than 512 segments (it's only an example), the connection will be possibly corrupted, so let's the TCP Window to do the work!
