@@ -480,13 +480,12 @@ And finally, modify TCP callback function as following:
 		case NTOH_REASON_SYNC:
 			switch ( extra )
 			{
-	                        case NTOH_REASON_MAX_SYN_RETRIES_REACHED:
-        	                case NTOH_REASON_MAX_SYNACK_RETRIES_REACHED:
-                	        case NTOH_REASON_HSFAILED:
-                        	case NTOH_REASON_EXIT:
-        	                case NTOH_REASON_TIMEDOUT:
+				case NTOH_REASON_MAX_SYN_RETRIES_REACHED:
+				case NTOH_REASON_MAX_SYNACK_RETRIES_REACHED:
+				case NTOH_REASON_HSFAILED:
+				case NTOH_REASON_EXIT:
+				case NTOH_REASON_TIMEDOUT:
 				case NTOH_REASON_CLOSED:
-
 					if ( extra == NTOH_REASON_CLOSED )
 						fprintf ( stderr , "\n\t+ Connection closed by %s (%s)" , stream->closedby == NTOH_CLOSEDBY_CLIENT ? "Client" : "Server" , inet_ntoa( *(struct in_addr*) &(stream->client.addr) ) );
 					else
