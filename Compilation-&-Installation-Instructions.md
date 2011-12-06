@@ -25,7 +25,7 @@ Once you have downloaded the source code, go into "libntoh" directory and type t
 	$ make
 	$ sudo make install
 
-The above commands will install libntoh under "/usr/local" prefix. If you want it to be installed in a different prefix (like /usr), you can do it by defining _CMAKE_INSTALL_PREFIX_ when calling to cmake:
+The above commands will install libntoh under "/usr/local" prefix. If you want it to be installed in a different prefix (like /usr), you can do it by defining _**CMAKE_INSTALL_PREFIX**_ when calling to cmake:
 
 `$ cmake .. -DCMAKE_INSTALL_PREFIX=/usr`
 
@@ -36,7 +36,7 @@ The above commands will install libntoh under "/usr/local" prefix. If you want i
 
 Once you have installed libntoh in your system, you are ready to compile the first libntoh example (placed in the same directory and at the same level of the above "libntoh" directory).
 
-In this case, you have a helper script which basically verify that you have all the needed tools installed, and also adds "/usr/local" to PKG_CONFIG_PATH. So you only need yo run this script:
+In this case, you have a helper script which basically verify that you have all the needed tools installed, and also adds "/usr/local" to _**PKG_CONFIG_PATH**_. So you only need yo run this script:
 
 	$ ./build
 	[i] pkg-config found: /usr/bin/pkg-config
