@@ -1,5 +1,7 @@
 ### _Source code template_
 
+***Note:*** We will not to explain API description in this page. If you want it please refer to "API Description" Wiki page.
+
 This time, we'll start from a source code template using libpcap, which only receives the capture source and the capture filter through parameters. Here you have the source code:
 
 	#include <stdio.h>
@@ -181,4 +183,139 @@ Once you have a session, you will be able do the following actions through libnt
     * Get the offset of a segment in the stream
     * Set the correct offset of a file descriptor to write the segment
     * Get reassembled TCP streams
+
+
+***
+
+### _Creating a TCP Session and identifying TCP streams_
+
+Now, we have to initialize libntoh and create a new TCP Session. We'll doit using "ntoh_init()" and "ntoh_tcp_new_session" APIs:
+
+**Note:** "ntoh_init()" Will initialize TCP and IPv4 defragmentation. If we only want to use TCP reassembly, we could use "ntoh_tcp_init()". If we only want to use IPv4 defragmentation, then "ntoh_ipv4_init()" should be called. However, in this example we will use TCP and IPv4 so, initializes TCP and IPv4.
+
+First, we declare two new variables:
+
+        /* TCP processing */
+        pntoh_tcp_session_t     tcpsession = 0;
+        int                     error = 
+
+Add the following lines between "signal (...)" and capture loop:
+
+        /* initializes libntoh (TCP and IPv4) */
+        ntoh_init();
+
+        /* creates a new TCP session */
+        if ( ! (tcpsession = ntoh_tcp_new_session ( 0 , 0 , &error )) )
+        {
+                fprintf ( stderr , "\n[e] Error %d creating the TCP session: %s" , error , ntoh_get_errdesc ( error ) );
+                shandler ( 0 );
+        }
+
+And modify the "shandler" function to look like this:
+
+        void shandler ( int s )
+        {
+                pcap_close ( handle );
+                ntoh_exit();
+                fprintf ( stderr , "\n\n" );
+                exit ( s );
+        }
+
+This time, we don't need to declare "tcpsession" as global, because when libntoh exits it releases all stored sessions.
+
+Now we have a TCP session, we can start playing! The next step is to identify TCP streams.
+
+Libntoh uses a tuple4 structure to identify TCP streams with the following members:
+
+* Source IP
+* Destination IP
+* Source Port
+* Destination Port
+
+As we'll need to dissect IP and TCP headers, we should add the following variables:
+
+        /* TCP processing */
+        pntoh_tcp_session_t     tcpsession = 0;
+        ntoh_tcp_tuple4_t       tcpt4 = {0};
+        pntoh_tcp_stream_t      tcpstream = 0;
+        unsigned int            error = 0;
+
+        /* TCP and IP headers dissection */
+        struct ip       *iphdr = 0;
+        struct tcphdr   *tcphdr = 0;
+        size_t          size_ip = 0;
+        size_t          size_tcp = 0;
+
+Also we'll need to define a callback function to receive the information of the new added streams:
+
+    void tcp_callback ( pntoh_tcp_stream_t stream , pntoh_tcp_peer_t orig , pntoh_tcp_peer_t dest , pntoh_tcp_segment_t seg , int reason , int extra )
+    {
+            fprintf ( stderr , "\nSomething is happening here..." );
+
+            return;
+    }
+
+
+And finally, modify the capture loop to be able to look for streams and add it:
+
+	/* capture starts */
+	while ( ( packet = pcap_next( handle, &header ) ) != 0 )
+	{
+		/* check IP header */
+		iphdr = (struct ip*) ( packet + SIZE_ETHERNET );
+		if ( ( size_ip = iphdr->ip_hl * 4 ) < sizeof ( struct ip ) )
+			continue;
+
+		/* if it isn't a TCP segment */
+		if ( iphdr->ip_p != IPPROTO_TCP )
+			continue;
+
+		/* check TCP header */
+		tcphdr = (struct tcphdr*)((unsigned char*)iphdr + size_ip);
+		if ( (size_tcp = tcphdr->th_off * 4) < sizeof(struct tcphdr) )
+			continue;
+
+		/* fill TCP tuple4 fields */
+		tcpt4.source = iphdr->ip_src.s_addr;
+		tcpt4.destination = iphdr->ip_dst.s_addr;
+		tcpt4.sport = tcphdr->th_sport;
+		tcpt4.dport = tcphdr->th_dport;
+
+		/* look for this TCP stream */
+		if ( !(tcpstream = ntoh_tcp_find_stream ( tcpsession , &tcpt4 )) )
+		{
+			if ( ! ( tcpstream = ntoh_tcp_new_stream( tcpsession , &tcpt4, &tcp_callback , 0 , &error) ) )
+				fprintf ( stderr , "\n[e] Error %d creating new stream: %s" , error , ntoh_get_errdesc ( error ) );
+			else{
+				fprintf ( stderr , "\n[i] New stream added! %s:%d --> " , inet_ntoa ( *(struct in_addr*)&tcpt4.source ) , ntohs ( tcpt4.sport ) );
+				fprintf ( stderr , "%s:%d" , inet_ntoa ( *(struct in_addr*)&tcpt4.destination ) , ntohs ( tcpt4.dport ) );
+			}
+		}
+	}
+
+**Note:** At this step, we don't need a callback function because of we aren't adding segments, however it's required to create a new stream.
+
+Now, try to compile:
+
+$ gcc example.c -o example -Wall -lpcap $(pkg-config ntoh --cflags --libs)
+
+To testit, I will open a terminal and type "nc -vvz 10.0.0.1 443" and in other terminal I will run this example. So, in the example terminal:
+
+    $ sudo ./example -i eth0 -F "tcp and host 10.0.0.1 and port 443"
+    
+    [i] libntoh version: 0.3a
+
+Now, the NetCat terminal:
+
+    $ nc -vvz 10.0.0.1 443
+    caronte.hell.lan [10.0.0.1] 443 (https) open
+     sent 0, rcvd 0
+    $
+
+Afterwards, in the example terminal we can see:
+
+[i] New stream added! 10.0.0.33:50847 --> 10.0.0.1:443
+
+
+
 
