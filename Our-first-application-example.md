@@ -197,7 +197,7 @@ First, we declare two new variables:
 
         /* TCP processing */
         pntoh_tcp_session_t     tcpsession = 0;
-        int                     error = 
+        unsigned int            error = 0;
 
 Add the following lines between "signal (...)" and capture loop:
 
@@ -297,7 +297,7 @@ And finally, modify the capture loop to be able to look for streams and add it:
 
 Now, try to compile:
 
-$ gcc example.c -o example -Wall -lpcap $(pkg-config ntoh --cflags --libs)
+`$ gcc example.c -o example -Wall -lpcap $(pkg-config ntoh --cflags --libs)`
 
 To testit, I will open a terminal and type "nc -vvz 10.0.0.1 443" and in other terminal I will run this example. So, in the example terminal:
 
@@ -314,7 +314,7 @@ Now, the NetCat terminal:
 
 Afterwards, in the example terminal we can see:
 
-[i] New stream added! 10.0.0.33:50847 --> 10.0.0.1:443
+`[i] New stream added! 10.0.0.33:50847 --> 10.0.0.1:443`
 
 
 
