@@ -1,6 +1,6 @@
 ### _Source code template_
 
-This time, we'll start from a source code template using libpcap, which only receives the capture source and the capture filter through parameters. Here you have the source:
+This time, we'll start from a source code template using libpcap, which only receives the capture source and the capture filter through parameters. Here you have the source code:
 
 	#include <stdio.h>
 	#include <signal.h>
@@ -182,4 +182,3 @@ Once you have a session, you will be able do the following actions through libnt
     * Set the correct offset of a file descriptor to write the segment
     * Get reassembled TCP streams
 
-All the steps above will be explained in this section.
