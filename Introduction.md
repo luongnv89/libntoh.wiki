@@ -19,10 +19,10 @@ Currently libntoh performs IP defragmentation and TCP reassembly
 ### _Can I help?_
 Of course, and we hope you do it. Here you have some start points:
 
-1. Code review
-1. Write Wiki articles
-Code examples
-Comment out the source code
-Test the library and report possible issues
-Add some strong functionality (more protocols, etc.)
+* Code review
+* Write Wiki articles
+* Code examples
+* Comment out the source code
+* Test the library and report possible issues
+* Add some strong functionality (more protocols, etc.)
 
