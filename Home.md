@@ -9,10 +9,10 @@ This project is forked from [this project](https://github.com/sch3m4/libntoh)
 
 [3. Custom compilation](https://github.com/luongnv89/libntoh/wiki/3.-Custom-Compilation)
 
-[4. API description (IPv4)](https://github.com/luongnv89/libntoh/wiki/4.-API-Description-(IPv4))
+[4. API desciption (Common)](https://github.com/luongnv89/libntoh/wiki/4.-API-Description-(Common))
 
-[5. API description (TCP)](https://github.com/luongnv89/libntoh/wiki/5.-API-Description-(TCP))
+[5. API description (IPv4)](https://github.com/luongnv89/libntoh/wiki/5.-API-Description-(IPv4))
 
-[6. API desciption (Common)](https://github.com/luongnv89/libntoh/wiki/6.-API-Description-(Common))
+[6. API description (TCP)](https://github.com/luongnv89/libntoh/wiki/6.-API-Description-(TCP))
 
-[7. Firs application](https://github.com/luongnv89/libntoh/wiki/7.-Our-first-application-example)
+[7. Firs example application](https://github.com/luongnv89/libntoh/wiki/7.-Our-first-application-example)
