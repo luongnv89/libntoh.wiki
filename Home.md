@@ -15,4 +15,4 @@ This project is forked from [https://github.com/sch3m4/libntoh](https://github.c
 
 [6. API description (TCP)](https://github.com/luongnv89/libntoh/wiki/6.-API-Description-(TCP))
 
-[7. Firs example application](/libntoh/wiki/7.-First-example)
+[7. Firs example application](/luongnv89/libntoh/wiki/7.-First-example)
